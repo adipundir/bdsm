@@ -12,7 +12,7 @@ export default function Hero() {
   }, []);
 
   return (
-    <section id="home" className="relative min-h-screen overflow-hidden bg-gradient-to-br from-neutral-950 via-black to-neutral-900">
+    <section id="home" className="relative min-h-screen overflow-hidden bg-black">
 
 
       <div className="relative z-10 flex flex-col items-center justify-center min-h-screen px-6 text-center">

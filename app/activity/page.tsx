@@ -41,7 +41,7 @@ export default function ActivityPage() {
       <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800 overflow-hidden">
         {filtered.map((i, idx) => (
           <div key={idx} className="p-4 flex items-center gap-3">
-            <Avatar name={i.type} emojiFallback={i.type === "Payments" ? "💸" : i.type === "Splits" ? "🧾" : i.type === "Votes" ? "🗳️" : "💥"} />
+            <Avatar name={i.type} emojiFallback={i.type === "Payments" ? "💸" : i.type === "Splits" ? "🧾" : i.type === "Votes" ? "🗳️" : "💥"} size={56} />
             <div>
               <div className="text-sm font-medium">{i.title}</div>
               <div className="text-xs opacity-70">{i.meta}</div>

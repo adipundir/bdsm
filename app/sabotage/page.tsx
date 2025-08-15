@@ -46,7 +46,7 @@ export default function SabotagePage() {
           <div className="text-4xl animate-pulse">🎯</div>
           <div className="mt-2 text-lg font-semibold">Random Payer Selected</div>
           <div className="mt-3 flex items-center justify-center gap-2">
-            <Avatar name={result} emojiFallback="🧑" />
+            <Avatar name={result} emojiFallback="🧑" size={56} />
             <div className="text-sm">{result}</div>
           </div>
         </div>

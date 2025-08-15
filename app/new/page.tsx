@@ -89,7 +89,7 @@ export default function NewSplitPage() {
                 {["You", ...people].map((p) => (
                   <div key={p} className="p-3 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <Avatar name={p} />
+                      <Avatar name={p} size={56} />
                       <div className="text-sm">{p}</div>
                     </div>
                     <div className="text-sm font-medium">{formatUsd(Number(amount || 0) / Math.max(1, people.length + 1))}</div>
