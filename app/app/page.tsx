@@ -581,6 +581,20 @@ function AppPageContent() {
           toast.success(`Sabotage successful! ${sabotageTarget.slice(0, 6)}... will pay the full amount`, {
             description: `${currentVoteCount}/${requiredVotes} votes reached`
           })
+          
+          // Refresh messages to update debt calculations immediately
+          if (selectedGroup) {
+            try {
+              const { getTransformedGroupMessages } = await import('@/lib/actions/helpers')
+              const result = await getTransformedGroupMessages(selectedGroup)
+              if (result.success) {
+                setMessages(result.messages)
+                console.log('✅ Messages refreshed after successful sabotage - debt should update')
+              }
+            } catch (error) {
+              console.error('Failed to refresh messages after sabotage:', error)
+            }
+          }
         } else {
           toast.error('Failed to process sabotage')
         }
@@ -590,12 +604,17 @@ function AppPageContent() {
         })
       }
       
-      // Refresh messages to show updated state
+      // Refresh messages to show updated sabotage vote counts
       if (selectedGroup) {
-        const { getTransformedGroupMessages } = await import('@/lib/actions/helpers')
-        const result = await getTransformedGroupMessages(selectedGroup)
-        if (result.success) {
-          setMessages(result.messages)
+        try {
+          const { getTransformedGroupMessages } = await import('@/lib/actions/helpers')
+          const result = await getTransformedGroupMessages(selectedGroup)
+          if (result.success) {
+            setMessages(result.messages)
+            console.log('✅ Messages refreshed after sabotage vote')
+          }
+        } catch (error) {
+          console.error('Failed to refresh messages after sabotage vote:', error)
         }
       }
       
@@ -1197,25 +1216,48 @@ function AppPageContent() {
                                    message.participants?.includes(user?.wallet?.address || '') && (
                                     <button 
                                       onClick={() => {
-                                        const splitAmount = message.amount && message.participants?.length 
-                                          ? parseInt(message.amount) / 100 / message.participants.length 
-                                          : 0
+                                        const totalAmount = message.amount ? parseInt(message.amount) / 100 : 0
+                                        
+                                        // Calculate amount to pay based on sabotage status
+                                        const amountToPay = message.isSabotaged && message.sabotageTarget === user?.wallet?.address
+                                          ? totalAmount  // If sabotaged and current user is the target, they pay everything
+                                          : message.participants?.length 
+                                            ? totalAmount / message.participants.length  // Otherwise, pay the split amount
+                                            : totalAmount
                                         console.log('💰 Pay button clicked:', {
                                           messageAmount: message.amount,
+                                          totalAmount,
                                           participants: message.participants?.length,
-                                          splitAmount,
-                                          calculation: `${message.amount} / 100 / ${message.participants?.length} = ${splitAmount}`,
-                                          expectedMNT: `$${splitAmount} ÷ $1.00 = ${splitAmount / 1.0} MNT`
+                                          isSabotaged: message.isSabotaged,
+                                          sabotageTarget: message.sabotageTarget,
+                                          isUserTarget: message.sabotageTarget === user?.wallet?.address,
+                                          amountToPay,
+                                          calculation: message.isSabotaged && message.sabotageTarget === user?.wallet?.address 
+                                            ? `Sabotaged: User pays full $${totalAmount}`
+                                            : `Split: $${totalAmount} / ${message.participants?.length} = $${amountToPay}`,
+                                          expectedMNT: `$${amountToPay} ÷ $1.00 = ${amountToPay / 1.0} MNT`
                                         })
-                                        handleSettleExpense(message.id, splitAmount, message.senderAddress)
+                                        handleSettleExpense(message.id, amountToPay, message.senderAddress)
                                       }}
                                       disabled={isSettling}
                                       className="text-xs px-2 py-1 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded transition-colors disabled:opacity-50"
                                     >
                                       {isSettling ? 'Paying...' : `Pay $${
-                                        message.amount && message.participants?.length 
-                                          ? ((parseInt(message.amount) / 100) / message.participants.length).toFixed(2)
-                                          : '0.00'
+                                        (() => {
+                                          if (!message.amount) return '0.00'
+                                          const totalAmount = parseInt(message.amount) / 100
+                                          
+                                          // If sabotaged and current user is the target, they pay everything
+                                          if (message.isSabotaged && message.sabotageTarget === user?.wallet?.address) {
+                                            return totalAmount.toFixed(2)
+                                          }
+                                          
+                                          // Otherwise, pay the split amount
+                                          const splitAmount = message.participants?.length 
+                                            ? totalAmount / message.participants.length
+                                            : totalAmount
+                                          return splitAmount.toFixed(2)
+                                        })()
                                       }`}
                                     </button>
                                   )}
@@ -1317,25 +1359,48 @@ function AppPageContent() {
                                    message.participants?.includes(user?.wallet?.address || '') && (
                                     <button 
                                       onClick={() => {
-                                        const splitAmount = message.amount && message.participants?.length 
-                                          ? parseInt(message.amount) / 100 / message.participants.length 
-                                          : 0
+                                        const totalAmount = message.amount ? parseInt(message.amount) / 100 : 0
+                                        
+                                        // Calculate amount to pay based on sabotage status
+                                        const amountToPay = message.isSabotaged && message.sabotageTarget === user?.wallet?.address
+                                          ? totalAmount  // If sabotaged and current user is the target, they pay everything
+                                          : message.participants?.length 
+                                            ? totalAmount / message.participants.length  // Otherwise, pay the split amount
+                                            : totalAmount
                                         console.log('💰 Pay button clicked:', {
                                           messageAmount: message.amount,
+                                          totalAmount,
                                           participants: message.participants?.length,
-                                          splitAmount,
-                                          calculation: `${message.amount} / 100 / ${message.participants?.length} = ${splitAmount}`,
-                                          expectedMNT: `$${splitAmount} ÷ $1.00 = ${splitAmount / 1.0} MNT`
+                                          isSabotaged: message.isSabotaged,
+                                          sabotageTarget: message.sabotageTarget,
+                                          isUserTarget: message.sabotageTarget === user?.wallet?.address,
+                                          amountToPay,
+                                          calculation: message.isSabotaged && message.sabotageTarget === user?.wallet?.address 
+                                            ? `Sabotaged: User pays full $${totalAmount}`
+                                            : `Split: $${totalAmount} / ${message.participants?.length} = $${amountToPay}`,
+                                          expectedMNT: `$${amountToPay} ÷ $1.00 = ${amountToPay / 1.0} MNT`
                                         })
-                                        handleSettleExpense(message.id, splitAmount, message.senderAddress)
+                                        handleSettleExpense(message.id, amountToPay, message.senderAddress)
                                       }}
                                       disabled={isSettling}
                                       className="text-xs px-2 py-1 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded transition-colors disabled:opacity-50"
                                     >
                                       {isSettling ? 'Paying...' : `Pay $${
-                                        message.amount && message.participants?.length 
-                                          ? ((parseInt(message.amount) / 100) / message.participants.length).toFixed(2)
-                                          : '0.00'
+                                        (() => {
+                                          if (!message.amount) return '0.00'
+                                          const totalAmount = parseInt(message.amount) / 100
+                                          
+                                          // If sabotaged and current user is the target, they pay everything
+                                          if (message.isSabotaged && message.sabotageTarget === user?.wallet?.address) {
+                                            return totalAmount.toFixed(2)
+                                          }
+                                          
+                                          // Otherwise, pay the split amount
+                                          const splitAmount = message.participants?.length 
+                                            ? totalAmount / message.participants.length
+                                            : totalAmount
+                                          return splitAmount.toFixed(2)
+                                        })()
                                       }`}
                                     </button>
                                   )}

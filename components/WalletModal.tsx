@@ -56,16 +56,21 @@ export function WalletModal() {
     setMounted(true)
   }, [])
 
-  // Refresh balance when modal opens
+  // Refresh balance when modal opens - with proper guards to prevent hydration issues
   useEffect(() => {
-    if (open && authenticated && address) {
-      console.log('🔄 Refreshing balance for address:', address)
-      console.log('🔍 Chain info:', { chainId: chain?.id, chainName: chain?.name })
-      refetchBalance().catch(error => {
-        console.warn('⚠️ Balance fetch failed (this might be the token price error):', error)
-      })
+    if (mounted && open && authenticated && address && refetchBalance) {
+      // Use setTimeout to ensure this runs after hydration
+      const timeoutId = setTimeout(() => {
+        console.log('🔄 Refreshing balance for address:', address)
+        console.log('🔍 Chain info:', { chainId: chain?.id, chainName: chain?.name })
+        refetchBalance().catch(error => {
+          console.warn('⚠️ Balance fetch failed (this might be the token price error):', error)
+        })
+      }, 100)
+      
+      return () => clearTimeout(timeoutId)
     }
-  }, [open, authenticated, address, refetchBalance, chain?.id])
+  }, [mounted, open, authenticated, address, refetchBalance, chain?.id])
 
   const copyAddress = async () => {
     const addressToCopy = address || user?.wallet?.address
@@ -167,9 +172,13 @@ export function WalletModal() {
               <div className="text-sm opacity-70">Balance</div>
               <button
                 onClick={() => {
-                  console.log('🔄 Manual balance refresh requested')
-                  refetchBalance()
-                  toast.success("Balance refreshed!", { duration: 1000 })
+                  if (refetchBalance) {
+                    console.log('🔄 Manual balance refresh requested')
+                    refetchBalance().catch(error => {
+                      console.warn('⚠️ Manual balance refresh failed:', error)
+                    })
+                    toast.success("Balance refreshed!", { duration: 1000 })
+                  }
                 }}
                 className="text-xs px-2 py-1 bg-white/10 hover:bg-white/20 rounded transition-colors"
                 title="Refresh balance"
