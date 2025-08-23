@@ -23,17 +23,6 @@ const queryClient = new QueryClient({
         }
         // Retry other errors up to 2 times
         return failureCount < 2
-      },
-      onError: (error: any) => {
-        // Only log non-token-price errors to reduce console noise
-        if (!error?.message?.includes('Unable to fetch token price') && 
-            !error?.message?.includes('chain with id 5003')) {
-          console.warn('🔍 Query Error:', {
-            error: error.message,
-            errorDetails: error,
-            timestamp: new Date().toISOString()
-          })
-        }
       }
     }
   }

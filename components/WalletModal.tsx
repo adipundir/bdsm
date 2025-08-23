@@ -31,18 +31,6 @@ export function WalletModal() {
       enabled: !!address, // Only fetch when address is available
       retry: false, // Don't retry on failure to avoid repeated errors
       staleTime: 30000, // Consider data fresh for 30 seconds
-      onError: (error: any) => {
-        // Only log if it's not the expected token price error
-        if (!error.message?.includes('Unable to fetch token price')) {
-          console.warn('⚠️ Balance fetch error:', {
-            error: error.message,
-            chainId: chain?.id,
-            chainName: chain?.name,
-            address,
-            errorDetails: error
-          })
-        }
-      }
     }
   })
   const { userName, userEmoji, saveName, saveProfile } = useUserName()

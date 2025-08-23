@@ -290,6 +290,10 @@ export function CreateGroupModal({ open, onOpenChange, onGroupCreated }: CreateG
         throw new Error(result.error || 'Failed to create group')
       }
 
+      if (!result.group) {
+        throw new Error('Group creation succeeded but no group data returned')
+      }
+
       const data = { group: result.group }
       console.log('✅ Group created in database successfully:', data.group.id)
       

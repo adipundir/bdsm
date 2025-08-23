@@ -34,7 +34,7 @@ async function transformMessage(dbMessage: any) {
     try {
       const { getSabotageVotes } = await import('./sabotage-actions')
       const votesResult = await getSabotageVotes(dbMessage.id)
-      if (votesResult.success) {
+      if (votesResult.success && votesResult.votes) {
         baseMessage.sabotageVotes = votesResult.votes.map((vote: any) => vote.voterAddress)
       }
     } catch (error) {
