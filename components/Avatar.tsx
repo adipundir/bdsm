@@ -2,8 +2,6 @@
 
 import Image from "next/image";
 import { generateAvatar, generateEmojiAvatar } from "@/lib/avatar-generator";
-import { BDSMContract } from "@/lib/contracts";
-import { useState, useEffect } from "react";
 
 type AvatarProps = {
   name: string;
@@ -24,24 +22,6 @@ export default function Avatar({
   emojiFallback,
   style = 'emoji'
 }: AvatarProps) {
-  const [contractEmoji, setContractEmoji] = useState<string>('')
-  const [isLoading, setIsLoading] = useState(false)
-
-  // Fetch emoji from contract if address is provided
-  useEffect(() => {
-    if (address && !emojiFallback) {
-      setIsLoading(true)
-      BDSMContract.getUserEmoji(address as `0x${string}`)
-        .then((emoji) => {
-          setContractEmoji(emoji)
-          setIsLoading(false)
-        })
-        .catch(() => {
-          setContractEmoji('')
-          setIsLoading(false)
-        })
-    }
-  }, [address, emojiFallback])
   
   // If we have a custom src image, use that
   if (src) {
@@ -83,13 +63,10 @@ export default function Avatar({
     );
   }
 
-  // Determine which emoji to show (priority: contract emoji > fallback > deterministic)
+  // Determine which emoji to show (priority: fallback > deterministic)
   let displayEmoji = ''
   
-  if (contractEmoji) {
-    // Use emoji from contract if available
-    displayEmoji = contractEmoji
-  } else if (emojiFallback) {
+  if (emojiFallback) {
     // Use provided fallback emoji
     displayEmoji = emojiFallback
   } else {
@@ -108,16 +85,12 @@ export default function Avatar({
       aria-label={`${name} avatar`}
       title={name}
     >
-      {isLoading ? (
-        <div className="w-4 h-4 border border-white/40 border-t-transparent rounded-full animate-spin" />
-      ) : (
-        <span 
-          className="leading-none"
-          style={{ fontSize: size * 0.8 }}
-        >
-          {displayEmoji}
-        </span>
-      )}
+      <span 
+        className="leading-none"
+        style={{ fontSize: size * 0.8 }}
+      >
+        {displayEmoji}
+      </span>
     </div>
   );
 }

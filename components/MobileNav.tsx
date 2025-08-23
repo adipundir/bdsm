@@ -9,10 +9,7 @@ export function MobileNav() {
   const pathname = usePathname()
 
   const navItems = [
-    { href: "/home", label: "Home" },
-    { href: "/groups", label: "Groups" },
-    { href: "/new", label: "New Split" },
-    { href: "/activity", label: "Activity" },
+    { href: "/app", label: "App" },
   ]
 
   return (

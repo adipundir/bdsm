@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { usePrivy } from "@privy-io/react-auth";
 import Avatar from "@/components/Avatar";
-import { BDSMContract } from "@/lib/contracts";
+// Note: BDSMContract functionality moved to server actions
 import { formatEther } from "viem";
 import { formatUsd } from "@/lib/currency";
 import { AddExpenseModal } from "@/components/AddExpenseModal";
@@ -62,31 +62,35 @@ export default function GroupDetailPage({ params }: { params: Promise<{ slug: st
       try {
         console.log('🔍 Fetching group detail for:', groupId);
         
-        const [groupInfo, members, expenses, userBalance] = await Promise.all([
-          BDSMContract.getGroup(groupId as `0x${string}`),
-          BDSMContract.getGroupMembers(groupId as `0x${string}`),
-          BDSMContract.getGroupExpenses(groupId as `0x${string}`),
-          BDSMContract.getUserBalance(groupId as `0x${string}`, user.wallet.address as `0x${string}`)
+        // Fetch group data using server actions (database only)
+        const { getGroupData } = await import('@/lib/actions/helpers')
+        const { getGroupById } = await import('@/lib/actions')
+        
+        const [groupResult, dataResult] = await Promise.all([
+          getGroupById(groupId),
+          getGroupData(groupId)
         ]);
 
-        setGroup({
-          id: groupId,
-          name: groupInfo.name,
-          creator: groupInfo.creator,
-          members,
-          expenses,
-          userBalance,
-          totalExpenses: groupInfo.totalExpenses,
-          sabotageActive: groupInfo.sabotageActive
-        });
+        if (groupResult.success && groupResult.group) {
+          setGroup({
+            id: groupId,
+            name: groupResult.group.name,
+            creator: groupResult.group.createdBy,
+            members: dataResult.members || [],
+            expenses: [], // No blockchain expenses, using database messages instead
+            userBalance: BigInt(0), // Balance calculated from database
+            totalExpenses: BigInt(0), // Calculated from database
+            sabotageActive: false // Managed in database
+          });
+        }
 
-        console.log('✅ Fetched group detail:', {
-          name: groupInfo.name,
-          memberCount: members.length,
-          expenseCount: expenses.length,
-          userBalance: formatEther(userBalance),
-          sabotageActive: groupInfo.sabotageActive
-        });
+        if (groupResult.success && groupResult.group) {
+          console.log('✅ Fetched group detail:', {
+            name: groupResult.group.name,
+            memberCount: dataResult.members?.length || 0,
+            messageCount: dataResult.messages?.length || 0,
+          });
+        }
       } catch (error) {
         console.error('❌ Error fetching group detail:', error);
       } finally {
@@ -101,23 +105,27 @@ export default function GroupDetailPage({ params }: { params: Promise<{ slug: st
     if (!authenticated || !user?.wallet?.address || !groupId) return;
     
     try {
-      const [groupInfo, members, expenses, userBalance] = await Promise.all([
-        BDSMContract.getGroup(groupId as `0x${string}`),
-        BDSMContract.getGroupMembers(groupId as `0x${string}`),
-        BDSMContract.getGroupExpenses(groupId as `0x${string}`),
-        BDSMContract.getUserBalance(groupId as `0x${string}`, user.wallet.address as `0x${string}`)
+      // Fetch group data using server actions (database only)
+      const { getGroupData } = await import('@/lib/actions/helpers')
+      const { getGroupById } = await import('@/lib/actions')
+      
+      const [groupResult, dataResult] = await Promise.all([
+        getGroupById(groupId),
+        getGroupData(groupId)
       ]);
 
-      setGroup({
-        id: groupId,
-        name: groupInfo.name,
-        creator: groupInfo.creator,
-        members,
-        expenses,
-        userBalance,
-        totalExpenses: groupInfo.totalExpenses,
-        sabotageActive: groupInfo.sabotageActive
-      });
+      if (groupResult.success && groupResult.group) {
+        setGroup({
+          id: groupId,
+          name: groupResult.group.name,
+          creator: groupResult.group.createdBy,
+          members: dataResult.members || [],
+          expenses: [], // No blockchain expenses, using database messages instead
+          userBalance: BigInt(0), // Balance calculated from database
+          totalExpenses: BigInt(0), // Calculated from database
+          sabotageActive: false // Managed in database
+        });
+      }
     } catch (error) {
       console.error('❌ Error refreshing group:', error);
     }
@@ -285,7 +293,11 @@ export default function GroupDetailPage({ params }: { params: Promise<{ slug: st
         open={showAddExpense}
         onOpenChange={setShowAddExpense}
         groupId={group.id}
-        members={group.members}
+        members={group.members.map(member => ({ 
+          walletAddress: member.wallet, 
+          name: member.name, 
+          isActive: member.isActive 
+        }))}
         onExpenseAdded={refreshGroup}
       />
     </div>

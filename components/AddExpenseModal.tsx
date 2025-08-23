@@ -1,67 +1,86 @@
 "use client"
 
-import { useState, useEffect } from 'react'
-import { usePrivy } from '@privy-io/react-auth'
+import { useState, useEffect, useMemo } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import Avatar from '@/components/Avatar'
-import { useGaslessTransaction } from '@/hooks/useGaslessTransaction'
-import { BDSMContract } from '@/lib/contracts'
-import { parseEther, type Address } from 'viem'
-import { DollarSign, Users } from 'lucide-react'
+import { useUserName } from '@/hooks/useUserName'
+import { usePrivy } from '@privy-io/react-auth'
 
 interface AddExpenseModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  groupId: string
-  members: Array<{
-    wallet: string
-    name: string
-    isActive: boolean
-  }>
-  onExpenseAdded?: () => void
+  groupName?: string
+  groupId?: string
+  members?: Array<{ walletAddress: string; name: string; isActive: boolean }>
+  onExpenseAdded?: () => void | Promise<void>
 }
 
-export function AddExpenseModal({ 
-  open, 
-  onOpenChange, 
-  groupId, 
-  members, 
-  onExpenseAdded 
-}: AddExpenseModalProps) {
-  const { authenticated, user } = usePrivy()
-  const { sendGaslessTransaction, isLoading: isGaslessLoading } = useGaslessTransaction()
-  
+export function AddExpenseModal({ open, onOpenChange, groupName, groupId, members, onExpenseAdded }: AddExpenseModalProps) {
+  const { userName, userEmoji } = useUserName()
+  const { user } = usePrivy()
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
-  const [selectedParticipants, setSelectedParticipants] = useState<string[]>([])
   const [isCreating, setIsCreating] = useState(false)
   const [error, setError] = useState('')
 
-  // Auto-select all members when modal opens
-  useEffect(() => {
-    if (open && members.length > 0) {
-      setSelectedParticipants(members.map(m => m.wallet))
+  // Use actual group members or fallback to demo data
+  const groupMembers = useMemo(() => {
+    console.log('🔍 AddExpenseModal received members:', { members, length: members?.length })
+    
+    if (members && members.length > 0) {
+      console.log('💫 Converting members to group members:', members)
+      const converted = members
+        .filter(member => member.isActive && member.walletAddress)
+        .map((member, index) => {
+          // Check if this is the current user
+          const isCurrentUser = member.walletAddress === user?.wallet?.address
+          
+          return {
+            id: `member-${member.walletAddress}-${index}`,
+            wallet: member.walletAddress,
+            name: isCurrentUser 
+              ? (userName || 'You') 
+              : (member.name || `Member ${index + 1}`),
+            emoji: isCurrentUser 
+              ? (userEmoji || '😎') 
+              : '👤',
+            selected: true
+          }
+        })
+      console.log('✅ Converted group members:', converted)
+      return converted
     }
-  }, [open, members])
+    
+    return [
+      { id: 'demo-1', wallet: 'demo-1', name: userName || 'You', emoji: userEmoji || '😎', selected: true },
+      { id: 'demo-2', wallet: 'demo-2', name: 'Rahul', emoji: '🏖️', selected: true },
+      { id: 'demo-3', wallet: 'demo-3', name: 'Priya', emoji: '🌺', selected: true },
+      { id: 'demo-4', wallet: 'demo-4', name: 'Arjun', emoji: '🏄‍♂️', selected: true },
+    ]
+  }, [members, userName, userEmoji, user?.wallet?.address])
 
-  const handleParticipantToggle = (walletAddress: string) => {
-    setSelectedParticipants(prev => 
-      prev.includes(walletAddress) 
-        ? prev.filter(addr => addr !== walletAddress)
-        : [...prev, walletAddress]
-    )
-  }
+  const [selectedMembers, setSelectedMembers] = useState<Record<string, boolean>>({})
 
-  const isFormValid = () => {
-    return description.trim() && 
-           amount && 
-           Number(amount) > 0 && 
-           selectedParticipants.length > 0
-  }
+  // Initialize selectedMembers when groupMembers changes
+  useEffect(() => {
+    const initialSelection = groupMembers.reduce((acc, member) => ({
+      ...acc,
+      [member.id]: member.selected
+    }), {} as Record<string, boolean>)
+    setSelectedMembers(initialSelection)
+  }, [groupMembers])
+
+  const selectedCount = Object.values(selectedMembers).filter(Boolean).length
+  const splitAmount = selectedCount > 0 ? parseFloat(amount) / selectedCount : 0
 
   const handleSubmit = async () => {
-    if (!authenticated || !user?.wallet?.address || !isFormValid()) {
+    if (!description.trim() || !amount || parseFloat(amount) <= 0) {
+      setError('Please fill in all fields with valid values')
+      return
+    }
+
+    if (selectedCount === 0) {
+      setError('Please select at least one person to split with')
       return
     }
 
@@ -69,143 +88,153 @@ export function AddExpenseModal({
     setError('')
 
     try {
-      console.log('🚀 Adding expense with gasless transaction...')
-      console.log('📋 Expense details:', {
-        groupId,
-        amount,
+      if (!groupId || !user?.wallet?.address) {
+        throw new Error('Missing group or user information')
+      }
+
+      // Get selected member wallet addresses
+      const selectedWallets = Object.entries(selectedMembers)
+        .filter(([_, selected]) => selected)
+        .map(([id]) => groupMembers.find(m => m.id === id)?.wallet)
+        .filter((wallet): wallet is string => Boolean(wallet))
+
+      console.log('Creating expense:', {
         description,
-        participants: selectedParticipants
+        amount: parseFloat(amount),
+        participants: selectedWallets,
+        groupId
       })
 
-      // Convert amount to wei (MNT has 18 decimals)
-      const amountWei = parseEther(amount)
-
-      // This will be a gasless transaction
-      const txHash = await sendGaslessTransaction({
-        to: '0x0000000000000000000000000000000000000000' as Address, // Contract address will be set
-        data: '0x', // Contract call data will be encoded here
-        value: BigInt(0)
+      // Create expense message in database using server action
+      const { createMessage } = await import('@/lib/actions')
+      const result = await createMessage({
+        groupId,
+        senderAddress: user.wallet.address,
+        senderName: userName || 'You',
+        type: 'expense',
+        content: description.trim(),
+        amount: parseFloat(amount),
+        participants: selectedWallets,
       })
 
-      console.log('✅ Expense added successfully!', txHash)
-      
-      // Reset form
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to create expense')
+      }
+
+      const data = { message: result.message }
+      console.log('✅ Expense created successfully:', data.message)
+
+      // Reset form and close modal
       setDescription('')
       setAmount('')
-      setSelectedParticipants(members.map(m => m.wallet))
+      setSelectedMembers(groupMembers.reduce((acc, member) => ({ ...acc, [member.id]: member.selected }), {}))
       onOpenChange(false)
       
-      // Refresh parent component
       if (onExpenseAdded) {
-        onExpenseAdded()
+        await onExpenseAdded()
       }
       
     } catch (err) {
-      console.error('❌ Failed to add expense:', err)
-      setError(err instanceof Error ? err.message : 'Failed to add expense')
+      console.error('❌ Failed to create expense:', err)
+      setError(err instanceof Error ? err.message : 'Failed to create expense. Please try again.')
     } finally {
       setIsCreating(false)
     }
   }
 
-  const reset = () => {
-    setDescription('')
-    setAmount('')
-    setSelectedParticipants(members.map(m => m.wallet))
-    setError('')
-    setIsCreating(false)
+  const toggleMember = (memberId: string) => {
+    setSelectedMembers(prev => ({
+      ...prev,
+      [memberId]: !prev[memberId]
+    }))
   }
 
-  const splitAmount = selectedParticipants.length > 0 ? Number(amount) / selectedParticipants.length : 0
-
   return (
-    <Dialog open={open} onOpenChange={(newOpen) => {
-      onOpenChange(newOpen)
-      if (!newOpen) reset()
-    }}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md bg-black border-white/20 text-white">
         <DialogHeader>
-          <DialogTitle className="text-xl font-bold text-white flex items-center gap-3">
-            <DollarSign className="w-6 h-6 text-white" />
-            Add Expense
-          </DialogTitle>
+          <DialogTitle className="text-white">Split Expense{groupName ? ` in ${groupName}` : ''}</DialogTitle>
         </DialogHeader>
-
-        <div className="space-y-6 py-4">
+        
+        <div className="space-y-6">
           {/* Expense Details */}
           <div className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-white/80 mb-2">
-                Description *
+                What did you pay for?
               </label>
               <input
                 type="text"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="e.g., Dinner at restaurant, Uber ride..."
-                className="w-full px-4 py-3 bg-white/5 border border-white/20 rounded-xl text-white placeholder-white/50 focus:outline-none focus:border-white/40 transition-all"
-                maxLength={100}
+                placeholder="e.g., Hotel booking, Dinner, Uber ride"
+                className="w-full bg-white/5 border border-white/20 rounded-lg px-3 py-2 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-white/20"
               />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-white/80 mb-2">
-                Amount (USD) *
+                How much did you pay?
               </label>
-              <input
-                type="number"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="0.00"
-                step="0.01"
-                min="0"
-                className="w-full px-4 py-3 bg-white/5 border border-white/20 rounded-xl text-white placeholder-white/50 focus:outline-none focus:border-white/40 transition-all"
-              />
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-white/60">$</span>
+                <input
+                  type="text"
+                  value={amount}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    // Only allow numbers and one decimal point
+                    if (value === '' || /^\d*\.?\d*$/.test(value)) {
+                      setAmount(value)
+                    }
+                  }}
+                  placeholder="0"
+                  className="w-full bg-white/5 border border-white/20 rounded-lg pl-8 pr-3 py-2 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-white/20"
+                />
+              </div>
             </div>
           </div>
 
-          {/* Participants */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <label className="block text-sm font-medium text-white/80">
-                Who was involved? *
-              </label>
-              <span className="text-xs text-white/50">
-                ${splitAmount.toFixed(2)} per person
-              </span>
-            </div>
-
-            <div className="space-y-2 max-h-40 overflow-y-auto">
-              {members.map((member) => (
-                <div 
-                  key={member.wallet}
-                  className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
-                    selectedParticipants.includes(member.wallet)
-                      ? 'bg-blue-500/20 border-blue-500/40'
-                      : 'bg-white/5 border-white/10 hover:border-white/20'
+          {/* Split Between */}
+          <div>
+            <label className="block text-sm font-medium text-white/80 mb-3">
+              Split between ({selectedCount} people)
+            </label>
+            <div className="space-y-2">
+              {groupMembers.map((member) => (
+                <div
+                  key={member.id}
+                  onClick={() => toggleMember(member.id)}
+                  className={`flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-colors ${
+                    selectedMembers[member.id]
+                      ? 'bg-white/10 border border-white/30'
+                      : 'bg-white/5 border border-white/10 hover:bg-white/10'
                   }`}
-                  onClick={() => handleParticipantToggle(member.wallet)}
                 >
-                  <Avatar 
-                    name={member.name}
-                    address={member.wallet}
-                    size={40}
-                  />
-                  <div className="flex-1">
-                    <div className="text-sm font-medium">{member.name}</div>
-                    <div className="text-xs text-white/60">
-                      {member.wallet.slice(0, 6)}...{member.wallet.slice(-4)}
-                    </div>
+                  <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center">
+                    <span className="text-lg">{member.emoji}</span>
                   </div>
-                  <div className={`w-5 h-5 rounded-full border-2 transition-all ${
-                    selectedParticipants.includes(member.wallet)
-                      ? 'bg-blue-500 border-blue-500'
-                      : 'border-white/40'
+                  <div className="flex-1">
+                    <div className="font-medium text-white">{member.name}</div>
+                    <div className="text-xs text-white/50 font-mono">
+                      {member.wallet.length > 20 
+                        ? `${member.wallet.slice(0, 6)}...${member.wallet.slice(-4)}`
+                        : member.wallet
+                      }
+                    </div>
+                    {selectedMembers[member.id] && splitAmount > 0 && (
+                      <div className="text-xs text-white/60 mt-1">${splitAmount.toFixed(2)}</div>
+                    )}
+                  </div>
+                  <div className={`w-5 h-5 rounded border-2 flex items-center justify-center ${
+                    selectedMembers[member.id]
+                      ? 'bg-white/20 border-white/40'
+                      : 'border-white/30'
                   }`}>
-                    {selectedParticipants.includes(member.wallet) && (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <div className="w-2 h-2 bg-white rounded-full"></div>
-                      </div>
+                    {selectedMembers[member.id] && (
+                      <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                      </svg>
                     )}
                   </div>
                 </div>
@@ -213,15 +242,28 @@ export function AddExpenseModal({
             </div>
           </div>
 
-          {/* Error Message */}
+          {/* Summary */}
+          {selectedCount > 0 && parseFloat(amount) > 0 && (
+            <div className="bg-white/5 rounded-lg p-4 border border-white/10">
+              <div className="text-sm text-white/80 mb-2">Split Summary</div>
+              <div className="text-lg font-semibold text-white">
+                ${splitAmount.toFixed(2)} per person
+              </div>
+              <div className="text-xs text-white/60">
+                ${amount} ÷ {selectedCount} people
+              </div>
+            </div>
+          )}
+
+          {/* Error */}
           {error && (
-            <div className="bg-red-500/10 border border-red-500/20 text-red-400 p-3 rounded-xl text-sm">
+            <div className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-lg p-3">
               {error}
             </div>
           )}
 
           {/* Actions */}
-          <div className="flex gap-3 pt-4">
+          <div className="flex gap-3">
             <Button
               onClick={() => onOpenChange(false)}
               variant="outline"
@@ -232,16 +274,16 @@ export function AddExpenseModal({
             </Button>
             <Button
               onClick={handleSubmit}
-              disabled={!isFormValid() || isCreating || isGaslessLoading}
-              className="flex-1 bg-white text-black hover:bg-white/90"
+              disabled={isCreating || !description.trim() || !amount || selectedCount === 0}
+              className="flex-1 bg-white/20 hover:bg-white/30 text-white"
             >
               {isCreating ? (
                 <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 border border-black/40 border-t-transparent rounded-full animate-spin" />
-                  Adding...
+                  <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin"></div>
+                  Creating...
                 </div>
               ) : (
-                'Add Expense'
+                'Split Expense'
               )}
             </Button>
           </div>

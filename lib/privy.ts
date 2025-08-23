@@ -1,36 +1,32 @@
-import { mantleSepolia } from '@/lib/chains'
+import { mantleSepolia } from './chains'
+import type { PrivyClientConfig } from '@privy-io/react-auth'
 
 export const privyConfig = {
   appId: process.env.NEXT_PUBLIC_PRIVY_APP_ID!,
   config: {
+    loginMethods: ['email', 'sms', 'google', 'wallet'],
     appearance: {
-      theme: 'dark' as 'dark',
+      theme: 'dark',
+      showWalletLoginFirst: false,
     },
     defaultChain: mantleSepolia,
     supportedChains: [mantleSepolia],
-    // Enable embedded wallets with smart account upgrade
     embeddedWallets: {
-      createOnLogin: 'users-without-wallets' as const,
+      createOnLogin: 'users-without-wallets', // Only create for users who don't have wallets
       requireUserPasswordOnCreate: false,
       noPromptOnSignature: false,
+      showWalletUIs: true, // Enable Privy's built-in wallet UIs
     },
-    // Smart account configuration with Pimlico integration
     smartAccountWallets: {
-      enabled: true,
-      // Pimlico will be configured in the Privy dashboard
+      createOnLogin: 'users-without-wallets',
+      sponsorGas: true,
     },
-    // External wallet support for smart accounts
     externalWallets: {
-      metamask: {
-        connectionOptions: 'smartWalletOnly' as const,
-      },
-      coinbaseWallet: {
-        connectionOptions: 'smartWalletOnly' as const,
-      },
+      metamask: {},
       walletConnect: {
         enabled: true,
-        connectionOptions: 'smartWalletOnly' as const,
       },
+      coinbaseWallet: {},
     },
-  },
+  } as PrivyClientConfig,
 }

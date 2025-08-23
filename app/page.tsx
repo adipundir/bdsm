@@ -5,6 +5,7 @@ import Link from "next/link";
 import { renderCanvas } from "@/components/ui/canvas";
 import { Button } from "@/components/ui/button";
 import { TextPressure } from "@/components/ui/interactive-text-pressure";
+import { Navbar } from "@/components/Navbar";
 
 export default function Hero() {
   useEffect(() => {
@@ -12,10 +13,10 @@ export default function Hero() {
   }, []);
 
   return (
-    <section id="home" className="relative min-h-screen overflow-hidden bg-black">
-
-
-      <div className="relative z-10 flex flex-col items-center justify-center min-h-screen px-6 text-center">
+    <>
+      <Navbar />
+      <section id="home" className="relative h-screen overflow-hidden bg-black">
+        <div className="relative z-10 flex flex-col items-center justify-center h-full px-6 text-center pt-16">
         {/* Status badge */}
         <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 backdrop-blur-md px-4 py-2 mb-8 shadow-lg">
           <div className="w-2 h-2 rounded-full bg-blue-300 animate-pulse"></div>
@@ -55,20 +56,21 @@ export default function Hero() {
           </p>
         </div>
 
-        {/* Action button */}
-        <div className="flex justify-center">
-          <Link href="/home">
-            <button className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 backdrop-blur-md px-6 py-3 font-medium text-white hover:bg-white/10 hover:border-white/20 transition-all duration-300">
-              Launch App
-            </button>
-          </Link>
+          {/* Action button */}
+          <div className="flex justify-center">
+            <Link href="/app">
+              <button className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 backdrop-blur-md px-6 py-3 font-medium text-white hover:bg-white/10 hover:border-white/20 transition-all duration-300">
+                Launch App
+              </button>
+            </Link>
+          </div>
         </div>
-      </div>
 
-      <canvas
-        className="pointer-events-none absolute inset-0 mx-auto opacity-30"
-        id="canvas"
-      ></canvas>
-    </section>
+        <canvas
+          className="pointer-events-none absolute inset-0 mx-auto opacity-30"
+          id="canvas"
+        ></canvas>
+      </section>
+    </>
   );
 }

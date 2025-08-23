@@ -1,13 +1,16 @@
-import { createConfig, http } from 'wagmi'
-import { mantleSepolia } from '@/lib/chains'
-import { sepolia } from 'viem/chains'
+import { createConfig } from '@privy-io/wagmi'
+import { http } from 'viem'
+import { mantleSepolia } from './chains'
 
-// Back to Mantle Sepolia for production
+// Create wagmi config using Privy's createConfig for smart account support
 export const config = createConfig({
   chains: [mantleSepolia],
   transports: {
     [mantleSepolia.id]: http(),
   },
+  // Disable automatic token price fetching to prevent testnet errors
+  ssr: false,
+  storage: undefined, // Disable storage to prevent cached price fetch attempts
 })
 
 declare module 'wagmi' {

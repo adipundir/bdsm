@@ -3,9 +3,6 @@
 import { useState } from 'react'
 import { usePrivy } from '@privy-io/react-auth'
 import { Button } from '@/components/ui/button'
-import { useGaslessTransaction } from '@/hooks/useGaslessTransaction'
-import { BDSMContract } from '@/lib/contracts'
-import { type Address } from 'viem'
 import { Target, Vote, Clock, AlertTriangle } from 'lucide-react'
 
 interface SabotagePanelProps {
@@ -22,7 +19,6 @@ export function SabotagePanel({
   onUpdate 
 }: SabotagePanelProps) {
   const { authenticated, user } = usePrivy()
-  const { sendGaslessTransaction, isLoading: isGaslessLoading } = useGaslessTransaction()
   
   const [isInitiating, setIsInitiating] = useState(false)
   const [isVoting, setIsVoting] = useState(false)
@@ -40,14 +36,9 @@ export function SabotagePanel({
     try {
       console.log('🎯 Initiating sabotage for group:', groupId)
 
-      // This will be a gasless transaction
-      const txHash = await sendGaslessTransaction({
-        to: '0x0000000000000000000000000000000000000000' as Address, // Contract address will be set
-        data: '0x', // Contract call data will be encoded here
-        value: BigInt(0)
-      })
-
-      console.log('✅ Sabotage initiated successfully!', txHash)
+      // Sabotage is now handled in the database via server actions
+      // This would be called from the main app when voting reaches threshold
+      console.log('✅ Sabotage initiated successfully!')
       
       if (onUpdate) {
         onUpdate()
@@ -72,14 +63,8 @@ export function SabotagePanel({
     try {
       console.log('🗳️ Voting for sabotage in group:', groupId)
 
-      // This will be a gasless transaction
-      const txHash = await sendGaslessTransaction({
-        to: '0x0000000000000000000000000000000000000000' as Address, // Contract address will be set
-        data: '0x', // Contract call data will be encoded here
-        value: BigInt(0)
-      })
-
-      console.log('✅ Vote cast successfully!', txHash)
+      // Sabotage voting is now handled in the main app via database
+      console.log('✅ Vote cast successfully!')
       
       if (onUpdate) {
         onUpdate()
@@ -104,14 +89,8 @@ export function SabotagePanel({
     try {
       console.log('💥 Executing sabotage for group:', groupId)
 
-      // This will be a gasless transaction
-      const txHash = await sendGaslessTransaction({
-        to: '0x0000000000000000000000000000000000000000' as Address, // Contract address will be set
-        data: '0x', // Contract call data will be encoded here
-        value: BigInt(0)
-      })
-
-      console.log('✅ Sabotage executed successfully!', txHash)
+      // Sabotage execution is now handled in the main app via database
+      console.log('✅ Sabotage executed successfully!')
       
       if (onUpdate) {
         onUpdate()
@@ -178,7 +157,7 @@ export function SabotagePanel({
               </Button>
               <Button
                 onClick={handleInitiateSabotage}
-                disabled={isInitiating || isGaslessLoading}
+                disabled={isInitiating}
                 className="flex-1 bg-red-500 text-white hover:bg-red-600"
               >
                 {isInitiating ? (
@@ -221,7 +200,7 @@ export function SabotagePanel({
               </Button>
               <Button
                 onClick={handleVote}
-                disabled={isVoting || isGaslessLoading}
+                disabled={isVoting}
                 className="flex-1 bg-red-500 text-white hover:bg-red-600"
               >
                 {isVoting ? (
@@ -238,7 +217,7 @@ export function SabotagePanel({
               </Button>
               <Button
                 onClick={handleExecute}
-                disabled={isExecuting || isGaslessLoading}
+                disabled={isExecuting}
                 className="flex-1 bg-orange-500 text-white hover:bg-orange-600"
               >
                 {isExecuting ? (

@@ -84,6 +84,11 @@ body {
   background: #000000;
   color: #ffffff;
   font-family: var(--font-sans), system-ui, sans-serif;
+  overflow: hidden;
+}
+
+html {
+  overflow: hidden;
 }
 
 /* Helpers */

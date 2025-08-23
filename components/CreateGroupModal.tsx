@@ -2,17 +2,18 @@
 
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { usePrivy, useWallets } from '@privy-io/react-auth'
+import { usePrivyWagmi } from '@privy-io/wagmi'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import Avatar from '@/components/Avatar'
-import { BDSMContract, BDSM_ABI, BDSM_CONTRACT_ADDRESS } from '@/lib/contracts'
-import { sendSponsoredTransaction, isGaslessAvailable } from '@/lib/smart-account'
-import { isAddress, type Address, encodeFunctionData } from 'viem'
+
+import { isAddress, type Address } from 'viem'
 import { Users } from 'lucide-react'
 
 interface CreateGroupModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onGroupCreated?: () => void
 }
 
 interface GroupMember {
@@ -23,9 +24,12 @@ interface GroupMember {
   isLoading?: boolean
 }
 
-export function CreateGroupModal({ open, onOpenChange }: CreateGroupModalProps) {
-  const { authenticated, user } = usePrivy()
-  const { wallets } = useWallets()
+export function CreateGroupModal({ open, onOpenChange, onGroupCreated }: CreateGroupModalProps) {
+  const { authenticated, user, ready } = usePrivy()
+  const { wallets, ready: walletsReady } = useWallets()
+  const { setActiveWallet } = usePrivyWagmi()
+
+  // Note: Smart account functionality should be configured in Privy Dashboard
   
   const [groupName, setGroupName] = useState('')
   const [members, setMembers] = useState<GroupMember[]>([])
@@ -33,6 +37,22 @@ export function CreateGroupModal({ open, onOpenChange }: CreateGroupModalProps) 
   const [error, setError] = useState('')
   const membersContainerRef = useRef<HTMLDivElement>(null)
   const inputRefs = useRef<(HTMLInputElement | null)[]>([])
+
+  // Ensure proper wallet is active for gasless transactions
+  useEffect(() => {
+    if (authenticated && walletsReady && wallets && wallets.length > 0) {
+      const smartWallet = wallets.find(w => w.connectorType === 'smart_wallet')
+      const embeddedWallet = wallets.find(w => w.walletClientType === 'privy')
+      
+      if (smartWallet) {
+        console.log('🎯 Setting smart wallet as active for group creation:', smartWallet.address)
+        setActiveWallet(smartWallet)
+      } else if (embeddedWallet) {
+        console.log('🎯 Setting embedded wallet as active for group creation:', embeddedWallet.address)
+        setActiveWallet(embeddedWallet)
+      }
+    }
+  }, [authenticated, walletsReady, wallets, setActiveWallet])
 
   // Initialize members with current user when modal opens
   useEffect(() => {
@@ -57,8 +77,9 @@ export function CreateGroupModal({ open, onOpenChange }: CreateGroupModalProps) 
         }
       ])
 
-      // Fetch the user's name from contract
-      BDSMContract.getUserName(currentUserAddress as Address)
+      // Fetch the user's name from database
+      import('@/lib/actions').then(({ getUserProfile }) => getUserProfile(currentUserAddress))
+        .then((result) => result.success ? (result.profile?.name || 'You') : 'You')
         .then((contractName) => {
           setMembers(prevMembers => {
             const updatedMembers = [...prevMembers]
@@ -115,7 +136,9 @@ export function CreateGroupModal({ open, onOpenChange }: CreateGroupModalProps) 
         
         try {
           console.log(`🔍 Checking name for address: ${value}`)
-          const contractName = await BDSMContract.getUserName(value as Address)
+          const { getUserProfile } = await import('@/lib/actions')
+          const result = await getUserProfile(value)
+          const contractName = result.success ? (result.profile?.name || '') : ''
           
           // Update the specific member after async operation
           const finalMembers = [...members]
@@ -221,14 +244,15 @@ export function CreateGroupModal({ open, onOpenChange }: CreateGroupModalProps) 
   }
 
   const handleCreateGroup = async () => {
-    if (!authenticated || !user?.wallet?.address) {
-      setError('Please connect your wallet first')
-      return
-    }
-
     const validationError = getValidationError()
     if (validationError) {
       setError(validationError)
+      return
+    }
+
+    if (!ready || !authenticated || !user?.wallet?.address) {
+      console.log('❌ Authentication check failed:', { ready, authenticated, hasWallet: !!user?.wallet?.address })
+      setError('User not authenticated. Please make sure you are logged in.')
       return
     }
 
@@ -239,50 +263,48 @@ export function CreateGroupModal({ open, onOpenChange }: CreateGroupModalProps) 
       // Prepare member data
       const validMembers = members.filter(m => m.isValid)
       
-      // Extract addresses and names from valid members
-      const memberAddresses: Address[] = validMembers.map(m => m.address as Address)
-      const memberNames: string[] = validMembers.map(m => m.contractName || '')
-
-      console.log('🚀 Creating group with gasless transaction...')
+      console.log('🚀 Creating group in database...')
+      console.log('📋 User details:', { 
+        ready, 
+        authenticated, 
+        userAddress: user.wallet.address,
+        userName: user?.email?.address || 'No email'
+      })
       console.log('📋 Group details:', {
         name: groupName,
-        members: memberAddresses,
-        names: memberNames
+        members: validMembers.map(m => ({ address: m.address, name: m.contractName }))
       })
 
-      // Check if gasless transactions are available
-      if (!isGaslessAvailable()) {
-        throw new Error('Gasless transactions not configured')
+      // Create group via server action
+      const { createGroup } = await import('@/lib/actions')
+      const result = await createGroup({
+        name: groupName,
+        createdBy: user.wallet.address,
+        members: validMembers.map(m => ({
+          address: m.address,
+          name: m.contractName || `${m.address.slice(0, 6)}...${m.address.slice(-4)}`
+        }))
+      })
+
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to create group')
       }
 
-      // Check if wallets are available
-      if (!wallets || wallets.length === 0) {
-        throw new Error('No wallets available')
-      }
-
-      // Encode the function call
-      const data = encodeFunctionData({
-        abi: BDSM_ABI,
-        functionName: 'createGroup',
-        args: [groupName, memberAddresses, memberNames],
-      })
-
-      // Send gasless transaction using Privy + Pimlico
-      const txHash = await sendSponsoredTransaction(wallets, {
-        to: BDSM_CONTRACT_ADDRESS,
-        data,
-        value: BigInt(0)
-      })
-
-      console.log('✅ Gasless group creation submitted:', txHash)
+      const data = { group: result.group }
+      console.log('✅ Group created in database successfully:', data.group.id)
       
       // Reset form and close modal
       reset()
       onOpenChange(false)
       setIsCreating(false)
       
+      // Notify parent to refresh groups
+      if (onGroupCreated) {
+        onGroupCreated()
+      }
+      
     } catch (err) {
-      console.error('❌ Failed to create group:', err)
+      console.error('❌ Failed to create group in database:', err)
       setError(err instanceof Error ? err.message : 'Failed to create group')
       setIsCreating(false)
     }
@@ -311,8 +333,9 @@ export function CreateGroupModal({ open, onOpenChange }: CreateGroupModalProps) 
         }
       ])
 
-      // Fetch the user's name from contract
-      BDSMContract.getUserName(currentUserAddress as Address)
+      // Fetch the user's name from database
+      import('@/lib/actions').then(({ getUserProfile }) => getUserProfile(currentUserAddress))
+        .then((result) => result.success ? (result.profile?.name || 'You') : 'You')
         .then((contractName) => {
           setMembers(prevMembers => {
             const updatedMembers = [...prevMembers]
